@@ -1,32 +1,50 @@
 # zerozero-engine: the game for macOS. Etapp 0: the engine as it is (X11, needs XQuartz), Intel.
+# The libraries come from vcpkg at a fixed commit (Boost 1.86: the code uses asio's io_service, gone in 1.87) and are built
+# for macOS 10.15 and newer, so that older Macs can run it too.
 name: Mac
 on:
   push:
     branches: [master]
   workflow_dispatch:
 
+env:
+  VCPKG_COMMIT: b2cb0da531c2f1f740045bfe7c4dac59f0b2b69c
+  MACOSX_DEPLOYMENT_TARGET: "10.15"
+
 jobs:
   mac-x11-intel:
     runs-on: macos-15-intel
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
     - uses: actions/checkout@v4
 
-    - name: Libraries (Homebrew) and XQuartz
+    - name: XQuartz (X11 headers and libraries)
       run: |
-        brew update >/dev/null
-        brew install ninja pkg-config physfs luajit libzip openssl@3 glew boost@1.85 openal-soft libvorbis libogg dylibbundler
-        brew install --cask xquartz
+        curl -sSLo xq.pkg https://github.com/XQuartz/XQuartz/releases/download/XQuartz-2.8.5/XQuartz-2.8.5.pkg
+        sudo installer -pkg xq.pkg -target / >/dev/null
+        ls /opt/X11/include/X11/Xlib.h /opt/X11/lib/libX11.dylib
 
-    - name: Configure
+    - name: vcpkg
       run: |
-        B=$(brew --prefix)
+        git clone -q https://github.com/microsoft/vcpkg.git "$HOME/vcpkg"
+        git -C "$HOME/vcpkg" checkout -q $VCPKG_COMMIT
+        "$HOME/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+
+    - uses: actions/cache@v4
+      with:
+        path: ~/.cache/vcpkg/archives
+        key: vcpkg-x64-osx-zz-${{ hashFiles('vcpkg.json', 'triplets/*') }}
+        restore-keys: vcpkg-x64-osx-zz-
+
+    - name: Configure (vcpkg builds the libraries here)
+      run: |
         cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVERSION=${{ github.run_number }} \
-          -DFRAMEWORK_SOUND=ON -DUSE_STATIC_LIBS=OFF \
-          -DCMAKE_PREFIX_PATH="$(brew --prefix boost@1.85);$(brew --prefix openssl@3);$(brew --prefix openal-soft);$B" \
-          -DBOOST_ROOT="$(brew --prefix boost@1.85)" -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" \
-          -DCMAKE_CXX_FLAGS="-Wno-c++11-narrowing -Wno-deprecated-declarations -I/opt/X11/include -I$B/include" \
-          -DCMAKE_EXE_LINKER_FLAGS="-L/opt/X11/lib -L$B/lib"
+          -DCMAKE_TOOLCHAIN_FILE="$HOME/vcpkg/scripts/buildsystems/vcpkg.cmake" \
+          -DVCPKG_TARGET_TRIPLET=x64-osx-zz -DVCPKG_OVERLAY_TRIPLETS="$PWD/triplets" \
+          -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15 \
+          -DFRAMEWORK_SOUND=ON -DUSE_STATIC_LIBS=ON \
+          -DCMAKE_CXX_FLAGS="-Wno-c++11-narrowing -Wno-deprecated-declarations -Wno-enum-constexpr-conversion -I/opt/X11/include" \
+          -DCMAKE_EXE_LINKER_FLAGS="-L/opt/X11/lib" || { cat build/vcpkg-manifest-install.log 2>/dev/null | tail -60; exit 1; }
 
     - name: Build
       run: |
@@ -34,13 +52,13 @@ jobs:
         cmake --build build -j 4 2>&1 | grep -v "warning:" | tail -200
         test -f build/otclient
 
-    - name: Put the libraries beside it
+    - name: Pack
       run: |
-        mkdir -p out/libs
+        mkdir -p out
         cp build/otclient out/otclient_mac
-        dylibbundler -od -b -cd -x out/otclient_mac -d out/libs -p @executable_path/libs/
         otool -L out/otclient_mac
         file out/otclient_mac
+        otool -l out/otclient_mac | grep -A3 LC_BUILD_VERSION
         cd out && zip -qr ../otclient_mac_x11_intel.zip .
 
     - uses: actions/upload-artifact@v4
