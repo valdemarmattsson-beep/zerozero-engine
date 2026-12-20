@@ -1,0 +1,49 @@
+# zerozero-engine: the game for macOS. Etapp 0: the engine as it is (X11, needs XQuartz), Intel.
+name: Mac
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  mac-x11-intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Libraries (Homebrew) and XQuartz
+      run: |
+        brew update >/dev/null
+        brew install ninja pkg-config physfs luajit libzip openssl@3 glew boost@1.85 openal-soft libvorbis libogg dylibbundler
+        brew install --cask xquartz
+
+    - name: Configure
+      run: |
+        B=$(brew --prefix)
+        cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DVERSION=${{ github.run_number }} \
+          -DFRAMEWORK_SOUND=ON -DUSE_STATIC_LIBS=OFF \
+          -DCMAKE_PREFIX_PATH="$(brew --prefix boost@1.85);$(brew --prefix openssl@3);$(brew --prefix openal-soft);$B" \
+          -DBOOST_ROOT="$(brew --prefix boost@1.85)" -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)" \
+          -DCMAKE_CXX_FLAGS="-Wno-c++11-narrowing -Wno-deprecated-declarations -I/opt/X11/include -I$B/include" \
+          -DCMAKE_EXE_LINKER_FLAGS="-L/opt/X11/lib -L$B/lib"
+
+    - name: Build
+      run: |
+        set -o pipefail
+        cmake --build build -j 4 2>&1 | grep -v "warning:" | tail -200
+        test -f build/otclient
+
+    - name: Put the libraries beside it
+      run: |
+        mkdir -p out/libs
+        cp build/otclient out/otclient_mac
+        dylibbundler -od -b -cd -x out/otclient_mac -d out/libs -p @executable_path/libs/
+        otool -L out/otclient_mac
+        file out/otclient_mac
+        cd out && zip -qr ../otclient_mac_x11_intel.zip .
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: otclient_mac_x11_intel
+        path: otclient_mac_x11_intel.zip
