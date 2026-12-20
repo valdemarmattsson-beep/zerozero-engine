@@ -62,7 +62,7 @@ jobs:
           -DFRAMEWORK_SOUND=ON -DUSE_STATIC_LIBS=ON \
           -DLUAJIT_INCLUDE_DIR="$HOME/luajit/include/luajit-2.1" -DLUAJIT_LIBRARY="$HOME/luajit/lib/libluajit-5.1.a" \
           -DCMAKE_CXX_FLAGS="-Wno-c++11-narrowing -Wno-deprecated-declarations -Wno-enum-constexpr-conversion -I/opt/X11/include -I$HOME/luajit/include" \
-          -DCMAKE_EXE_LINKER_FLAGS="-L/opt/X11/lib" || { for f in $(ls -t $HOME/vcpkg/buildtrees/*/build-*.log $HOME/vcpkg/buildtrees/*/*-err.log 2>/dev/null | head -4); do echo "=== $f"; grep -v "^\s*$" "$f" | tail -60; done; exit 1; }
+          -DCMAKE_EXE_LINKER_FLAGS="-L/opt/X11/lib -framework AudioToolbox -framework CoreAudio -framework CoreFoundation -framework Foundation -framework IOKit" || { for f in $(ls -t $HOME/vcpkg/buildtrees/*/build-*.log $HOME/vcpkg/buildtrees/*/*-err.log 2>/dev/null | head -4); do echo "=== $f"; grep -v "^\s*$" "$f" | tail -60; done; exit 1; }
 
     - name: Keep the built libraries for the next run, even when the game itself fails
       if: always()
