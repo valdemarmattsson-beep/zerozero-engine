@@ -67,7 +67,7 @@ jobs:
     - name: Build
       run: |
         set -o pipefail
-        cmake --build build -j 4 2>&1 | grep -v "warning:" | tail -200
+        cmake --build build -j 4 -- -k 0 2>&1 | grep -E "error:|ld: |undefined|FAILED" | sort -u | head -150
         test -f build/otclient
 
     - name: Pack
