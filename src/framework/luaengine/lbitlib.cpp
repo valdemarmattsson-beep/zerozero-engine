@@ -33,7 +33,7 @@
 #define LUA_LIB
 
 extern "C" {
-#include <climits>
+#include <limits.h>
 #if defined(_MSC_VER) || defined(ANDROID)
 #include <luajit/lua.h>
 #include <luajit/lualib.h>
