@@ -9,6 +9,7 @@ on:
 
 env:
   VCPKG_COMMIT: b2cb0da531c2f1f740045bfe7c4dac59f0b2b69c
+  LUAJIT_COMMIT: b82d612fe6d4d9901e63cb9fb9d7ddd201b03180   # v2.1 (vcpkg's 2023 LuaJIT doesn't build with today's Xcode)
   MACOSX_DEPLOYMENT_TARGET: "10.15"
   CMAKE_POLICY_VERSION_MINIMUM: "3.5"   # CMake 4 refuses projects that ask for less (also some vcpkg ports)
 
@@ -24,6 +25,15 @@ jobs:
         curl -sSLo xq.pkg https://github.com/XQuartz/XQuartz/releases/download/XQuartz-2.8.5/XQuartz-2.8.5.pkg
         sudo installer -pkg xq.pkg -target / >/dev/null
         ls /opt/X11/include/X11/Xlib.h /opt/X11/lib/libX11.dylib
+
+    - name: LuaJIT
+      run: |
+        git clone -q https://github.com/LuaJIT/LuaJIT.git lj && git -C lj checkout -q $LUAJIT_COMMIT
+        make -C lj -j 4 MACOSX_DEPLOYMENT_TARGET=10.15 >/dev/null
+        make -C lj install PREFIX="$HOME/luajit" >/dev/null
+        ln -s luajit-2.1 "$HOME/luajit/include/luajit"
+        rm -f "$HOME/luajit/lib/"*.dylib
+        ls "$HOME/luajit/lib" "$HOME/luajit/include/luajit/"
 
     - name: vcpkg
       run: |
@@ -44,8 +54,9 @@ jobs:
           -DVCPKG_TARGET_TRIPLET=x64-osx-zz -DVCPKG_OVERLAY_TRIPLETS="$PWD/triplets" \
           -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15 \
           -DFRAMEWORK_SOUND=ON -DUSE_STATIC_LIBS=ON \
-          -DCMAKE_CXX_FLAGS="-Wno-c++11-narrowing -Wno-deprecated-declarations -Wno-enum-constexpr-conversion -I/opt/X11/include" \
-          -DCMAKE_EXE_LINKER_FLAGS="-L/opt/X11/lib" || { cat build/vcpkg-manifest-install.log 2>/dev/null | tail -60; exit 1; }
+          -DLUAJIT_INCLUDE_DIR="$HOME/luajit/include/luajit-2.1" -DLUAJIT_LIBRARY="$HOME/luajit/lib/libluajit-5.1.a" \
+          -DCMAKE_CXX_FLAGS="-Wno-c++11-narrowing -Wno-deprecated-declarations -Wno-enum-constexpr-conversion -I/opt/X11/include -I$HOME/luajit/include" \
+          -DCMAKE_EXE_LINKER_FLAGS="-L/opt/X11/lib" || { tail -40 build/vcpkg-manifest-install.log; for f in $HOME/vcpkg/buildtrees/*/*-err.log $HOME/vcpkg/buildtrees/*/*-out.log; do echo "== $f"; tail -40 "$f"; done 2>/dev/null | tail -150; exit 1; }
 
     - name: Build
       run: |
