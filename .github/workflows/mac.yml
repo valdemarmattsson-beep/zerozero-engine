@@ -10,6 +10,7 @@ on:
 env:
   VCPKG_COMMIT: b2cb0da531c2f1f740045bfe7c4dac59f0b2b69c
   MACOSX_DEPLOYMENT_TARGET: "10.15"
+  CMAKE_POLICY_VERSION_MINIMUM: "3.5"   # CMake 4 refuses projects that ask for less (also some vcpkg ports)
 
 jobs:
   mac-x11-intel:
