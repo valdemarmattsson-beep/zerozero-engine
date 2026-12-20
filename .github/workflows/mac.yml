@@ -20,8 +20,9 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Ninja
+    - name: Ninja, and where the macOS SDK is (builds run by make don't find stdlib.h without it)
       run: |
+        echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
         pip3 install --quiet --break-system-packages ninja || pip3 install --quiet ninja
         which ninja && ninja --version
 
