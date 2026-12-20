@@ -20,6 +20,11 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
+    - name: Ninja
+      run: |
+        pip3 install --quiet --break-system-packages ninja || pip3 install --quiet ninja
+        which ninja && ninja --version
+
     - name: XQuartz (X11 headers and libraries)
       run: |
         curl -sSLo xq.pkg https://github.com/XQuartz/XQuartz/releases/download/XQuartz-2.8.5/XQuartz-2.8.5.pkg
@@ -56,7 +61,7 @@ jobs:
           -DFRAMEWORK_SOUND=ON -DUSE_STATIC_LIBS=ON \
           -DLUAJIT_INCLUDE_DIR="$HOME/luajit/include/luajit-2.1" -DLUAJIT_LIBRARY="$HOME/luajit/lib/libluajit-5.1.a" \
           -DCMAKE_CXX_FLAGS="-Wno-c++11-narrowing -Wno-deprecated-declarations -Wno-enum-constexpr-conversion -I/opt/X11/include -I$HOME/luajit/include" \
-          -DCMAKE_EXE_LINKER_FLAGS="-L/opt/X11/lib" || { tail -40 build/vcpkg-manifest-install.log; for f in $HOME/vcpkg/buildtrees/*/*-err.log $HOME/vcpkg/buildtrees/*/*-out.log; do echo "== $f"; tail -40 "$f"; done 2>/dev/null | tail -150; exit 1; }
+          -DCMAKE_EXE_LINKER_FLAGS="-L/opt/X11/lib" || { grep -h -B3 -A12 -iE "error[: ]|fatal" $HOME/vcpkg/buildtrees/*/*.log | head -200; exit 1; }
 
     - name: Build
       run: |
